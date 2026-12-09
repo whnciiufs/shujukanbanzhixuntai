@@ -354,8 +354,7 @@ footer { text-align:center; color:#98a6b3; font-size:12px; margin-top:30px; }
 .note-form input{border:1px solid #d5e0ec;border-radius:5px;padding:3px 5px;font-size:11px;line-height:1.2;
   font-family:inherit;outline:none;background:#fff}
 .note-form input:focus{border-color:#4a90d9}
-.note-form .ni-writer{width:60px}
-.note-form .ni-reason{width:180px}
+.note-form .ni-reason{width:220px}
 .note-form button{border:0;border-radius:5px;padding:4px 7px;font-size:11px;line-height:1;cursor:pointer;
   background:#4a90d9;color:#fff;white-space:nowrap}
 .note-form button:disabled{background:#b9c9d9;cursor:not-allowed}
@@ -1982,7 +1981,6 @@ function editNoteCell(td){
   td.classList.add('note-editing');
   var reason=latestReason(id);
   td.innerHTML='<span class="note-form" data-id="'+escNote(id)+'" data-name="'+escNote(name)+'">'
-    +'<input class="ni-writer" maxlength="12" placeholder="名字" value="'+escNote(localStorage.getItem('nm_writer')||'')+'">'
     +'<input class="ni-reason" maxlength="300" placeholder="原因" value="'+escNote(reason)+'">'
     +'<button class="ni-save" onclick="saveNoteCell(this)">写</button></span>';
   var r=td.querySelector('.ni-reason');
@@ -1990,8 +1988,6 @@ function editNoteCell(td){
     if(e.key==='Enter'){ e.preventDefault(); saveNoteCell(td.querySelector('.ni-save')); }
     if(e.key==='Escape'){ e.preventDefault(); cancelNoteEdit(td); }
   };
-  var w=td.querySelector('.ni-writer');
-  w.onkeydown=function(e){ if(e.key==='Enter'){ e.preventDefault(); r.focus(); } };
   r.focus(); r.select();
 }
 async function saveNoteCell(btn){
@@ -2000,7 +1996,7 @@ async function saveNoteCell(btn){
   if(!form||!td) return;
   var id=form.getAttribute('data-id');
   var name=form.getAttribute('data-name');
-  var writer=form.querySelector('.ni-writer').value.trim() || '本机';
+  var writer='本机';
   var reason=form.querySelector('.ni-reason').value.trim();
   if(!reason){ cancelNoteEdit(td); return; }
   btn.disabled=true; btn.textContent='…';
@@ -2011,7 +2007,6 @@ async function saveNoteCell(btn){
   try{
     var r=await fetch(NOTES_BASE+key,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(obj)});
     if(!r.ok) throw new Error('HTTP '+r.status);
-    localStorage.setItem('nm_writer',writer);
     await loadNotes();
     td.classList.remove('note-editing');
     NM_EDITING=null;
@@ -2022,6 +2017,7 @@ async function saveNoteCell(btn){
   }
 }
 document.addEventListener('DOMContentLoaded',function(){
+  localStorage.removeItem('nm_writer');
   loadNotes();
   setInterval(loadNotes,30000);
   setInterval(paintNotes,2000);
