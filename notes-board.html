@@ -344,32 +344,20 @@ footer { text-align:center; color:#98a6b3; font-size:12px; margin-top:30px; }
 @media (max-width:900px) { .grid2 { grid-template-columns:1fr; } .logic-modal-box { padding:18px 14px; } .logic-tbl { font-size:11px; } .kpis.five-kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(110px,1fr)); } .kpis.five-kpis .kpi { width:auto; } }
 
 <style id="notes-css">
-.note-cell{cursor:pointer;max-width:150px}
-.note-cell .note-hint{color:#9aa8b8;font-size:11px}
-.note-cell .note-chip{display:inline-block;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
-  background:#eef4fb;color:#2563a6;border:1px solid #cfe0f2;border-radius:10px;padding:1px 8px;font-size:11px;vertical-align:middle}
-.note-cell:hover .note-chip{background:#e0edfb}
-.nm-mask{position:fixed;inset:0;background:rgba(15,28,45,.42);display:none;align-items:center;justify-content:center;z-index:9999}
-.nm-box{background:#fff;border-radius:14px;width:min(560px,94vw);max-height:86vh;display:flex;flex-direction:column;
-  box-shadow:0 18px 60px rgba(0,0,0,.25);font-size:13px}
-.nm-head{padding:14px 18px;border-bottom:1px solid #e8eef5;display:flex;align-items:center;gap:8px}
-.nm-head b{font-size:15px;color:#1b2b3d}
-.nm-head .nm-sub{color:#7a8ba0;font-size:12px}
-.nm-x{margin-left:auto;cursor:pointer;color:#8fa0b4;font-size:20px;line-height:1;border:0;background:none}
-.nm-body{padding:14px 18px;overflow:auto;flex:1}
-.nm-empty{color:#9aa8b8;text-align:center;padding:26px 0}
-.nm-item{border-left:3px solid #4a90d9;background:#f7fafd;border-radius:0 8px 8px 0;padding:8px 12px;margin-bottom:9px}
-.nm-item .nm-meta{color:#7a8ba0;font-size:11px;margin-bottom:3px}
-.nm-item .nm-meta b{color:#2c4d70}
-.nm-item .nm-txt{color:#22364a;line-height:1.55;white-space:pre-wrap;word-break:break-all}
-.nm-foot{padding:12px 18px;border-top:1px solid #e8eef5;background:#fbfdff}
-.nm-foot input,.nm-foot textarea{width:100%;box-sizing:border-box;border:1px solid #d5e0ec;border-radius:7px;
-  padding:7px 9px;font-size:12px;font-family:inherit;margin-bottom:7px;outline:none}
-.nm-foot textarea{min-height:56px;resize:vertical}
-.nm-foot input:focus,.nm-foot textarea:focus{border-color:#4a90d9}
-.nm-foot button{border:0;border-radius:7px;padding:8px 16px;font-size:12px;cursor:pointer;background:#4a90d9;color:#fff}
-.nm-foot button:disabled{background:#b9c9d9;cursor:not-allowed}
-.nm-tip{font-size:11px;color:#93a2b4;margin:0 0 7px}
+.note-head{min-width:260px;width:260px}
+.note-cell{cursor:text;min-width:260px;width:260px;max-width:300px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.note-cell .note-text{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  color:#22364a;font-size:11px;vertical-align:middle}
+.note-cell.note-editing{overflow:visible;white-space:nowrap}
+.note-form{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.note-form input{border:1px solid #d5e0ec;border-radius:5px;padding:3px 5px;font-size:11px;line-height:1.2;
+  font-family:inherit;outline:none;background:#fff}
+.note-form input:focus{border-color:#4a90d9}
+.note-form .ni-writer{width:60px}
+.note-form .ni-reason{width:180px}
+.note-form button{border:0;border-radius:5px;padding:4px 7px;font-size:11px;line-height:1;cursor:pointer;
+  background:#4a90d9;color:#fff;white-space:nowrap}
+.note-form button:disabled{background:#b9c9d9;cursor:not-allowed}
 </style>
 </style></head>
 <body class="view-current">
@@ -1396,7 +1384,7 @@ function riderRow(r,mode){
     +'<td class="num" data-val="'+onlineVal+'" data-num="1"><span class="on-val">'+fmtHM(onlineVal)+'</span><span class="m-sep">/</span><span class="req-val">'+fmtHM(reqOn)+'</span></td>'
     +'<td class="num" data-val="'+(dl+od)+'" data-num="1"><span class="'+(dl>0?'ord-ok':'ord-no')+'">'+dl+'</span><span class="m-sep">/</span><span class="'+ordCls+'">'+od+'</span><span class="m-sep">/</span><span class="req-ord">'+reqOrd+'</span></td>'
     +'<td data-val="'+r.cat+'"><span class="'+r.cat_cls+'">'+r.cat_label+'</span></td>'
-    +'<td class="note-cell" data-val="0" data-id="'+r.id+'" data-name="'+esc(r.name)+'" onclick="openNotePanel(this)"><span class="note-hint">+ 备注</span></td></tr>';
+    +'<td class="note-cell" data-val="0" data-id="'+r.id+'" data-name="'+esc(r.name)+'" onclick="editNoteCell(this)"></td></tr>';
 }
 function slotTableHead(mode,colA,colB){
   var _i=0, _h='';
@@ -1416,7 +1404,7 @@ function slotTableHead(mode,colA,colB){
   _h+=th(colA+' / \u8981\u6c42');
   _h+=th('\u914d\u9001\u4e2d/\u5b8c\u5355/'+colB);
   _h+=th('\u8fbe\u6807\u72b6\u6001');
-  _h+=th('\u5907\u6ce8');
+  _h+=th('\u5907\u6ce8').replace('class="s-col','class="note-head s-col');
   return '<tr>'+_h+'</tr>';
 }
 function slotWrap(mode,riders,groups,statuses,colA,colB){
@@ -1933,6 +1921,7 @@ snapshotTables();
 <script id="notes-js">
 var NOTES_BASE = 'https://rider-notes-simao.oss-cn-hangzhou.aliyuncs.com/';
 var NOTES_CACHE = {};
+var NM_EDITING = null;
 function notesToday(){
   var d=new Date();
   return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
@@ -1962,73 +1951,76 @@ async function loadNotes(){
   }catch(e){ NOTES_CACHE={}; }
   paintNotes();
 }
+function latestReason(id){
+  var arr=NOTES_CACHE[id]||[];
+  return arr.length ? String(arr[0].reason||'') : '';
+}
 function paintNotes(){
   document.querySelectorAll('.note-cell').forEach(function(td){
+    if(td.classList.contains('note-editing')) return;
     var id=td.getAttribute('data-id');
-    var arr=NOTES_CACHE[id]||[];
-    if(!arr.length){ td.setAttribute('data-val','0'); td.innerHTML='<span class="note-hint">+ 备注</span>'; return; }
-    var last=arr[0];
-    td.setAttribute('data-val',arr.length);
-    td.innerHTML='<span class="note-chip" title="'+escNote(last.reason)+'">'+escNote(last.writer)+'：'+escNote(last.reason)+'</span>'
-      +'<span class="note-hint"> +'+arr.length+'</span>';
+    var reason=latestReason(id);
+    td.setAttribute('data-val', reason ? '1' : '0');
+    td.innerHTML = reason
+      ? '<span class="note-text" title="'+escNote(reason)+'">'+escNote(reason)+'</span>'
+      : '';
   });
 }
-var NM_RIDER=null;
-function openNotePanel(td){
-  NM_RIDER={id:td.getAttribute('data-id'),name:td.getAttribute('data-name')};
-  document.getElementById('nmTitle').textContent=NM_RIDER.name;
-  document.getElementById('nmSub').textContent='工号 '+NM_RIDER.id+' · '+notesToday()+' · 共 '+(NOTES_CACHE[NM_RIDER.id]||[]).length+' 条';
-  renderNoteList();
-  document.getElementById('nmWriter').value=localStorage.getItem('nm_writer')||'';
-  document.getElementById('nmReason').value='';
-  document.getElementById('nmMask').style.display='flex';
-  setTimeout(function(){ document.getElementById('nmWriter').focus(); },50);
+function cancelNoteEdit(td){
+  if(!td) return;
+  td.classList.remove('note-editing');
+  if(NM_EDITING===td) NM_EDITING=null;
+  paintNotes();
 }
-function closeNotePanel(){ document.getElementById('nmMask').style.display='none'; NM_RIDER=null; }
-function renderNoteList(){
-  var arr=NOTES_CACHE[NM_RIDER.id]||[];
-  var box=document.getElementById('nmList');
-  if(!arr.length){ box.innerHTML='<div class="nm-empty">还没有备注，下面写第一条</div>'; return; }
-  box.innerHTML=arr.map(function(o){
-    return '<div class="nm-item"><div class="nm-meta"><b>'+escNote(o.writer)+'</b> · '+escNote(o.ts)+'</div>'
-      +'<div class="nm-txt">'+escNote(o.reason)+'</div></div>';
-  }).join('');
+function editNoteCell(td){
+  if(td.classList.contains('note-editing')) return;
+  if(NM_EDITING && NM_EDITING!==td) cancelNoteEdit(NM_EDITING);
+  var id=td.getAttribute('data-id')||'';
+  var name=td.getAttribute('data-name')||'';
+  NM_EDITING=td;
+  td.classList.add('note-editing');
+  var reason=latestReason(id);
+  td.innerHTML='<span class="note-form" data-id="'+escNote(id)+'" data-name="'+escNote(name)+'">'
+    +'<input class="ni-writer" maxlength="12" placeholder="名字" value="'+escNote(localStorage.getItem('nm_writer')||'')+'">'
+    +'<input class="ni-reason" maxlength="300" placeholder="原因" value="'+escNote(reason)+'">'
+    +'<button class="ni-save" onclick="saveNoteCell(this)">写</button></span>';
+  var r=td.querySelector('.ni-reason');
+  r.onkeydown=function(e){
+    if(e.key==='Enter'){ e.preventDefault(); saveNoteCell(td.querySelector('.ni-save')); }
+    if(e.key==='Escape'){ e.preventDefault(); cancelNoteEdit(td); }
+  };
+  var w=td.querySelector('.ni-writer');
+  w.onkeydown=function(e){ if(e.key==='Enter'){ e.preventDefault(); r.focus(); } };
+  r.focus(); r.select();
 }
-async function submitNote(){
-  if(!NM_RIDER) return;
-  var writer=document.getElementById('nmWriter').value.trim();
-  var reason=document.getElementById('nmReason').value.trim();
-  if(!writer){ alert('请填写写入人'); return; }
-  if(!reason){ alert('请填写原因'); return; }
-  var btn=document.getElementById('nmSubmit'); btn.disabled=true; btn.textContent='写入中…';
+async function saveNoteCell(btn){
+  var form=btn.closest('.note-form');
+  var td=btn.closest('.note-cell');
+  if(!form||!td) return;
+  var id=form.getAttribute('data-id');
+  var name=form.getAttribute('data-name');
+  var writer=form.querySelector('.ni-writer').value.trim() || '本机';
+  var reason=form.querySelector('.ni-reason').value.trim();
+  if(!reason){ cancelNoteEdit(td); return; }
+  btn.disabled=true; btn.textContent='…';
   var now=new Date();
   var ts=notesToday()+' '+String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0')+':'+String(now.getSeconds()).padStart(2,'0');
-  var obj={riderId:NM_RIDER.id,riderName:NM_RIDER.name,date:notesToday(),writer:writer,reason:reason,ts:ts,epoch:now.getTime()};
-  var key=notesPrefix()+NM_RIDER.id+'/'+now.getTime()+'_'+Math.random().toString(36).slice(2,8)+'.json';
+  var obj={riderId:id,riderName:name,date:notesToday(),writer:writer,reason:reason,ts:ts,epoch:now.getTime()};
+  var key=notesPrefix()+id+'/'+now.getTime()+'_'+Math.random().toString(36).slice(2,8)+'.json';
   try{
     var r=await fetch(NOTES_BASE+key,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(obj)});
     if(!r.ok) throw new Error('HTTP '+r.status);
     localStorage.setItem('nm_writer',writer);
-    document.getElementById('nmReason').value='';
     await loadNotes();
-    renderNoteList();
-    document.getElementById('nmSub').textContent='工号 '+NM_RIDER.id+' · '+notesToday()+' · 共 '+(NOTES_CACHE[NM_RIDER.id]||[]).length+' 条';
-  }catch(e){ alert('写入失败：'+e.message+'\n请检查网络后重试'); }
-  btn.disabled=false; btn.textContent='写入备注';
+    td.classList.remove('note-editing');
+    NM_EDITING=null;
+    paintNotes();
+  }catch(e){
+    btn.disabled=false; btn.textContent='写';
+    alert('写入失败：'+e.message+'\n请检查网络后重试');
+  }
 }
 document.addEventListener('DOMContentLoaded',function(){
-  var mask=document.createElement('div');
-  mask.className='nm-mask'; mask.id='nmMask';
-  mask.innerHTML='<div class="nm-box" onclick="event.stopPropagation()">'
-    +'<div class="nm-head"><b id="nmTitle"></b><span class="nm-sub" id="nmSub"></span>'
-    +'<button class="nm-x" onclick="closeNotePanel()">×</button></div>'
-    +'<div class="nm-body" id="nmList"></div>'
-    +'<div class="nm-foot"><p class="nm-tip">多人共享 · 追加不覆盖 · 记录写入人和时间</p>'
-    +'<input id="nmWriter" placeholder="写入人（你的名字）" maxlength="20">'
-    +'<textarea id="nmReason" placeholder="原因说明…" maxlength="500"></textarea>'
-    +'<button id="nmSubmit" onclick="submitNote()">写入备注</button></div></div>';
-  mask.onclick=function(){ closeNotePanel(); };
-  document.body.appendChild(mask);
   loadNotes();
   setInterval(loadNotes,30000);
 });
