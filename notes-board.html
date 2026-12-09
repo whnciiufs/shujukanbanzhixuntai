@@ -353,23 +353,25 @@ footer { text-align:center; color:#98a6b3; font-size:12px; margin-top:30px; }
 .note-spacer{display:inline-block;width:110px;height:1px;vertical-align:middle}
 /* 空格 hover 才给极淡可编辑提示，静态仍是空白 */
 .note-cell.note-empty:hover::after{content:'+';color:#c6d3e0;font-size:13px;line-height:1;vertical-align:middle}
-.note-cell.note-editing{min-width:280px;width:280px;max-width:280px;overflow:visible;white-space:nowrap;
-  background:#f7fbff;box-shadow:inset 0 0 0 1px #bfd9f2;border-radius:3px}
+/* 编辑中只做高亮，不撑宽单元格（撑宽会被表格右边界裁掉） */
+.note-cell.note-editing{background:#eef6ff;box-shadow:inset 0 0 0 1px #bfd9f2}
 .note-cell.note-editing::after{content:none!important}
-.note-form{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
-.note-form input{border:1px solid #d5e0ec;border-radius:5px;padding:3px 5px;font-size:11px;line-height:1.2;
+/* 编辑浮层：fixed 贴住单元格，靠右时自动向左展开，保证按钮始终可见 */
+.note-editor{position:fixed;z-index:99995;display:inline-flex;align-items:center;gap:4px;
+  padding:3px 4px;background:#f7fbff;border:1px solid #bfd9f2;border-radius:6px;
+  box-shadow:0 4px 14px rgba(20,60,110,.16);white-space:nowrap}
+.note-editor input{border:1px solid #d5e0ec;border-radius:5px;padding:3px 5px;font-size:11px;line-height:1.2;
   font-family:inherit;outline:none;background:#fff;transition:border-color .15s,box-shadow .15s}
-.note-form input:focus{border-color:#4a90d9;box-shadow:0 0 0 2px rgba(74,144,217,.15)}
-.note-form .ni-reason{width:190px}
-.note-form button{border:0;border-radius:5px;padding:4px 7px;font-size:11px;line-height:1;cursor:pointer;
+.note-editor input:focus{border-color:#4a90d9;box-shadow:0 0 0 2px rgba(74,144,217,.15)}
+.note-editor .ni-reason{width:180px}
+.note-editor button{border:0;border-radius:5px;padding:4px 7px;font-size:11px;line-height:1;cursor:pointer;
   background:#4a90d9;color:#fff;white-space:nowrap;transition:background .15s}
-.note-form button:hover:not(:disabled){background:#3d7ec4}
-.note-form button:disabled{background:#b9c9d9;cursor:not-allowed}
-.note-form .ni-del{background:#eef2f7;color:#7a8798}
-.note-form .ni-del:hover:not(:disabled){background:#fbe3e3;color:#c94a4a}
+.note-editor button:hover:not(:disabled){background:#3d7ec4}
+.note-editor button:disabled{background:#b9c9d9;cursor:not-allowed}
+.note-editor .ni-del{background:#eef2f7;color:#7a8798}
+.note-editor .ni-del:hover:not(:disabled){background:#fbe3e3;color:#c94a4a}
 /* 弹窗名单表内的备注列（与主表共用交互，宽度略收） */
 .mem-tbl .note-head,.mem-tbl .note-cell{min-width:110px;width:110px}
-.mem-tbl .note-cell.note-editing{min-width:280px;width:280px;max-width:280px}
 /* 轻量提示条，取代 alert */
 #notes-toast{position:fixed;left:50%;bottom:30px;transform:translateX(-50%) translateY(8px);
   background:rgba(34,54,74,.92);color:#fff;padding:7px 15px;border-radius:16px;font-size:12px;
@@ -1948,6 +1950,7 @@ var NOTES_CACHE = {};   // riderId -> [对象]，按 epoch 倒序
 var NOTES_FP = '';      // 当天对象集合指纹（key|etag 拼接）
 var NOTES_DAY = '';     // 已加载日期，跨天自动清空
 var NM_EDITING = null;
+var NM_EDITOR = null;
 var NM_TOAST = null;
 
 /* ============ 工具 ============ */
@@ -2058,31 +2061,57 @@ function paintNotes(){
 }
 
 /* ============ 编辑 ============ */
-function cancelNoteEdit(td){
-  if(!td) return;
-  td.classList.remove('note-editing');
-  td._nmReason=undefined;
-  if(NM_EDITING===td) NM_EDITING=null;
+function closeNoteEditor(){
+  if(NM_EDITOR && NM_EDITOR.parentNode) NM_EDITOR.parentNode.removeChild(NM_EDITOR);
+  NM_EDITOR=null;
+  if(NM_EDITING){
+    NM_EDITING.classList.remove('note-editing');
+    NM_EDITING._nmReason=undefined;
+    NM_EDITING=null;
+  }
   paintNotes();
 }
+function cancelNoteEdit(){ closeNoteEditor(); }
+function positionNoteEditor(){
+  if(!NM_EDITOR||!NM_EDITING) return;
+  if(!document.body.contains(NM_EDITING)){ closeNoteEditor(); return; }  // 表格被重绘则收起
+  var r=NM_EDITING.getBoundingClientRect();
+  var w=NM_EDITOR.offsetWidth||270, h=NM_EDITOR.offsetHeight||26;
+  var left=r.left;
+  var maxLeft=window.innerWidth-w-8;
+  if(left>maxLeft) left=maxLeft;   // 靠右边界时整体左移，按钮不被裁掉
+  if(left<8) left=8;
+  var top=r.top+(r.height-h)/2;
+  if(top<4) top=4;
+  if(top+h>window.innerHeight-4) top=window.innerHeight-4-h;
+  NM_EDITOR.style.left=left+'px';
+  NM_EDITOR.style.top=top+'px';
+}
 function editNoteCell(td){
-  if(td.classList.contains('note-editing')) return;
-  if(NM_EDITING && NM_EDITING!==td) cancelNoteEdit(NM_EDITING);
+  if(NM_EDITING===td) return;
+  if(NM_EDITING) closeNoteEditor();
   var id=td.getAttribute('data-id')||'';
   var name=td.getAttribute('data-name')||'';
+  var reason=latestReason(id);
   NM_EDITING=td;
   td.classList.add('note-editing');
-  td.innerHTML='<span class="note-form" data-id="'+escNote(id)+'" data-name="'+escNote(name)+'">'
-    +'<input class="ni-reason" maxlength="300" placeholder="原因" value="'+escNote(latestReason(id))+'">'
+  var ed=document.createElement('div');
+  ed.className='note-editor';
+  ed.setAttribute('data-id',id);
+  ed.setAttribute('data-name',name);
+  ed.innerHTML='<input class="ni-reason" maxlength="300" placeholder="原因" value="'+escNote(reason)+'">'
     +'<button class="ni-save" onclick="saveNoteCell(this)">写</button>'
-    +(latestReason(id)?'<button class="ni-del" onclick="deleteNoteCell(this)">删</button>':'')
-    +'</span>';
-  var r=td.querySelector('.ni-reason');
+    +(reason?'<button class="ni-del" onclick="deleteNoteCell(this)">删</button>':'');
+  document.body.appendChild(ed);
+  NM_EDITOR=ed;
+  positionNoteEditor();
+  var r=ed.querySelector('.ni-reason');
   r.onkeydown=function(e){
-    if(e.key==='Enter'){ e.preventDefault(); saveNoteCell(td.querySelector('.ni-save')); }
-    if(e.key==='Escape'){ e.preventDefault(); cancelNoteEdit(td); }
+    if(e.key==='Enter'){ e.preventDefault(); saveNoteCell(ed.querySelector('.ni-save')); }
+    if(e.key==='Escape'){ e.preventDefault(); closeNoteEditor(); }
   };
   r.focus(); r.select();
+  positionNoteEditor();
 }
 async function putNote(key, obj){
   var body=JSON.stringify(obj);
@@ -2097,11 +2126,11 @@ async function putNote(key, obj){
   return false;
 }
 async function saveNoteCell(btn){
-  var form=btn.closest('.note-form'), td=btn.closest('.note-cell');
-  if(!form||!td) return;
-  var id=form.getAttribute('data-id'), name=form.getAttribute('data-name');
-  var reason=form.querySelector('.ni-reason').value.trim();
-  if(!reason){ cancelNoteEdit(td); return; }
+  var ed=btn.closest('.note-editor'), td=NM_EDITING;
+  if(!ed||!td) return;
+  var id=ed.getAttribute('data-id'), name=ed.getAttribute('data-name');
+  var reason=ed.querySelector('.ni-reason').value.trim();
+  if(!reason){ closeNoteEditor(); return; }
   btn.disabled=true; btn.textContent='…';
   var now=new Date();
   var obj={riderId:id,riderName:name,date:notesToday(),writer:'本机',reason:reason,
@@ -2109,8 +2138,7 @@ async function saveNoteCell(btn){
   var key='notes/'+notesToday()+'/'+id+'/'+now.getTime()+'_'+Math.random().toString(36).slice(2,8)+'.json';
   var ok=await putNote(key,obj);
   if(ok){
-    if(NM_EDITING===td){ td.classList.remove('note-editing'); NM_EDITING=null; }
-    td._nmReason=undefined;
+    closeNoteEditor();
     await loadNotes(true);  // 强制刷新，立刻显示刚写的内容
   }else{
     btn.disabled=false; btn.textContent='写';
@@ -2118,9 +2146,9 @@ async function saveNoteCell(btn){
   }
 }
 async function deleteNoteCell(btn){
-  var form=btn.closest('.note-form'), td=btn.closest('.note-cell');
-  if(!form||!td) return;
-  var id=form.getAttribute('data-id'), name=form.getAttribute('data-name');
+  var ed=btn.closest('.note-editor'), td=NM_EDITING;
+  if(!ed||!td) return;
+  var id=ed.getAttribute('data-id'), name=ed.getAttribute('data-name');
   btn.disabled=true;
   var now=new Date();
   // 追加删除标记对象，不物理删除（Bucket Policy 无 Delete 权限）
@@ -2129,8 +2157,7 @@ async function deleteNoteCell(btn){
   var key='notes/'+notesToday()+'/'+id+'/'+now.getTime()+'_'+Math.random().toString(36).slice(2,8)+'.json';
   var ok=await putNote(key,obj);
   if(ok){
-    if(NM_EDITING===td){ td.classList.remove('note-editing'); NM_EDITING=null; }
-    td._nmReason=undefined;
+    closeNoteEditor();
     await loadNotes(true);
   }else{
     btn.disabled=false;
@@ -2184,13 +2211,17 @@ function watchModals(){
   });
 }
 document.addEventListener('click',function(e){
-  if(!NM_EDITING || NM_EDITING.contains(e.target)) return;
-  var td=NM_EDITING, inp=td.querySelector('.ni-reason');
+  if(!NM_EDITING) return;
+  if(NM_EDITOR && NM_EDITOR.contains(e.target)) return;
+  if(NM_EDITING.contains(e.target)) return;
+  var inp=NM_EDITOR?NM_EDITOR.querySelector('.ni-reason'):null;
   var val=inp?inp.value.trim():'';
-  var cur=latestReason(td.getAttribute('data-id'));
-  if(val && val!==cur) saveNoteCell(td.querySelector('.ni-save'));  // 点外部自动保存，不丢字
-  else cancelNoteEdit(td);
+  var cur=latestReason(NM_EDITING.getAttribute('data-id'));
+  if(val && val!==cur) saveNoteCell(NM_EDITOR.querySelector('.ni-save'));  // 点外部自动保存，不丢字
+  else closeNoteEditor();
 });
+document.addEventListener('scroll',function(){ if(NM_EDITOR) positionNoteEditor(); },true);
+window.addEventListener('resize',function(){ if(NM_EDITOR) positionNoteEditor(); });
 document.addEventListener('visibilitychange',function(){
   if(!document.hidden) loadNotes(true);  // 切回前台立即同步
 });
