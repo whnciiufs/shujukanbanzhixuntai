@@ -344,21 +344,12 @@ footer { text-align:center; color:#98a6b3; font-size:12px; margin-top:30px; }
 @media (max-width:900px) { .grid2 { grid-template-columns:1fr; } .logic-modal-box { padding:18px 14px; } .logic-tbl { font-size:11px; } .kpis.five-kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(110px,1fr)); } .kpis.five-kpis .kpi { width:auto; } }
 
 <style id="notes-css">
-.slot-table{min-width:1120px!important}
-.slot-table th:nth-child(1),.slot-table td:nth-child(1){width:10%!important}
-.slot-table th:nth-child(2),.slot-table td:nth-child(2){width:7%!important}
-.slot-table th:nth-child(3),.slot-table td:nth-child(3){width:7%!important}
-.slot-table th:nth-child(5),.slot-table td:nth-child(5){width:10%!important}
-.slot-table th:nth-child(6),.slot-table td:nth-child(6){width:10%!important}
-.slot-table th:nth-child(7),.slot-table td:nth-child(7){width:10%!important}
-.slot-table th:nth-child(8),.slot-table td:nth-child(8){width:7%!important}
-.slot-table th:nth-child(9),.slot-table td:nth-child(9){width:260px!important;min-width:260px}
-.note-head{min-width:260px;width:260px}
-.note-cell{cursor:text;min-width:260px;width:260px;max-width:300px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.note-head{min-width:120px;width:120px}
+.note-cell{cursor:text;min-width:120px;width:120px;max-width:140px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .note-cell .note-text{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
   color:#22364a;font-size:11px;vertical-align:middle}
-.note-spacer{display:inline-block;width:240px;height:1px;vertical-align:middle}
-.note-cell.note-editing{overflow:visible;white-space:nowrap}
+.note-spacer{display:inline-block;width:110px;height:1px;vertical-align:middle}
+.note-cell.note-editing{min-width:260px;width:260px;max-width:260px;overflow:visible;white-space:nowrap}
 .note-form{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
 .note-form input{border:1px solid #d5e0ec;border-radius:5px;padding:3px 5px;font-size:11px;line-height:1.2;
   font-family:inherit;outline:none;background:#fff}
@@ -1394,7 +1385,7 @@ function riderRow(r,mode){
     +'<td class="num" data-val="'+onlineVal+'" data-num="1"><span class="on-val">'+fmtHM(onlineVal)+'</span><span class="m-sep">/</span><span class="req-val">'+fmtHM(reqOn)+'</span></td>'
     +'<td class="num" data-val="'+(dl+od)+'" data-num="1"><span class="'+(dl>0?'ord-ok':'ord-no')+'">'+dl+'</span><span class="m-sep">/</span><span class="'+ordCls+'">'+od+'</span><span class="m-sep">/</span><span class="req-ord">'+reqOrd+'</span></td>'
     +'<td data-val="'+r.cat+'"><span class="'+r.cat_cls+'">'+r.cat_label+'</span></td>'
-    +'<td class="note-cell" style="min-width:260px;width:260px" data-val="0" data-id="'+r.id+'" data-name="'+esc(r.name)+'" onclick="editNoteCell(this)"></td></tr>';
+    +'<td class="note-cell" data-val="0" data-id="'+r.id+'" data-name="'+esc(r.name)+'" onclick="editNoteCell(this)"></td></tr>';
 }
 function slotTableHead(mode,colA,colB){
   var _i=0, _h='';
@@ -1414,7 +1405,7 @@ function slotTableHead(mode,colA,colB){
   _h+=th(colA+' / \u8981\u6c42');
   _h+=th('\u914d\u9001\u4e2d/\u5b8c\u5355/'+colB);
   _h+=th('\u8fbe\u6807\u72b6\u6001');
-  _h+=th('\u5907\u6ce8').replace('class="s-col','class="note-head s-col" style="min-width:260px;width:260px');
+  _h+=th('\u5907\u6ce8').replace('class="s-col','class="note-head s-col');
   return '<tr>'+_h+'</tr>';
 }
 function slotWrap(mode,riders,groups,statuses,colA,colB){
