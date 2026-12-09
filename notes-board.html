@@ -1940,7 +1940,7 @@ snapshotTables();
 <script id="notes-js">
 /* ============ 配置 ============ */
 var NOTES_BASE = 'https://rider-notes-simao.oss-cn-hangzhou.aliyuncs.com/';
-var NOTES_INTERVAL = 30000;        // 轮询间隔
+var NOTES_INTERVAL = 5000;         // 轮询间隔（与看板刷新节奏一致）
 var NOTES_RETRY_MS = [500, 1500];  // 写入失败退避重试
 
 /* ============ 运行时状态 ============ */
@@ -1951,6 +1951,7 @@ var NOTES_FP = '';      // 当天对象集合指纹（key|etag 拼接）
 var NOTES_DAY = '';     // 已加载日期，跨天自动清空
 var NM_EDITING = null;
 var NM_EDITOR = null;
+var NM_LOADING = false;
 var NM_TOAST = null;
 
 /* ============ 工具 ============ */
@@ -2008,6 +2009,8 @@ function rebuildCache(items){
 }
 async function loadNotes(force){
   if(document.hidden && !force) return;   // 后台标签页不轮询，省流量
+  if(NM_LOADING && !force) return;        // 上一轮还没回来，跳过本次，避免请求堆积
+  NM_LOADING=true;
   var day=notesToday();
   if(day!==NOTES_DAY){
     NOTES_DAY=day; NOTES_OBJ={}; NOTES_OBJ_FP={}; NOTES_CACHE={}; NOTES_FP='';
@@ -2036,6 +2039,8 @@ async function loadNotes(force){
     NOTES_FP=allOk?fp:'';  // 有失败则下轮重试，不把缺失状态固化
   }catch(e){
     NOTES_FP='';
+  }finally{
+    NM_LOADING=false;
   }
   paintNotes();
 }
