@@ -344,7 +344,14 @@ footer { text-align:center; color:#98a6b3; font-size:12px; margin-top:30px; }
 @media (max-width:900px) { .grid2 { grid-template-columns:1fr; } .logic-modal-box { padding:18px 14px; } .logic-tbl { font-size:11px; } .kpis.five-kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(110px,1fr)); } .kpis.five-kpis .kpi { width:auto; } }
 
 <style id="notes-css">
-.slot-table{min-width:1260px!important}
+.slot-table{min-width:1120px!important}
+.slot-table th:nth-child(1),.slot-table td:nth-child(1){width:10%!important}
+.slot-table th:nth-child(2),.slot-table td:nth-child(2){width:7%!important}
+.slot-table th:nth-child(3),.slot-table td:nth-child(3){width:7%!important}
+.slot-table th:nth-child(5),.slot-table td:nth-child(5){width:10%!important}
+.slot-table th:nth-child(6),.slot-table td:nth-child(6){width:10%!important}
+.slot-table th:nth-child(7),.slot-table td:nth-child(7){width:10%!important}
+.slot-table th:nth-child(8),.slot-table td:nth-child(8){width:7%!important}
 .slot-table th:nth-child(9),.slot-table td:nth-child(9){width:260px!important;min-width:260px}
 .note-head{min-width:260px;width:260px}
 .note-cell{cursor:text;min-width:260px;width:260px;max-width:300px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -2026,6 +2033,7 @@ async function saveNoteCell(btn){
 document.addEventListener('DOMContentLoaded',function(){
   loadNotes();
   setInterval(loadNotes,30000);
+  setInterval(paintNotes,2000);
 });
 </script>
 
