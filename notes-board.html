@@ -353,18 +353,23 @@ footer { text-align:center; color:#98a6b3; font-size:12px; margin-top:30px; }
 .note-spacer{display:inline-block;width:110px;height:1px;vertical-align:middle}
 /* 空格 hover 才给极淡可编辑提示，静态仍是空白 */
 .note-cell.note-empty:hover::after{content:'+';color:#c6d3e0;font-size:13px;line-height:1;vertical-align:middle}
-.note-cell.note-editing{min-width:260px;width:260px;max-width:260px;overflow:visible;white-space:nowrap;
+.note-cell.note-editing{min-width:280px;width:280px;max-width:280px;overflow:visible;white-space:nowrap;
   background:#f7fbff;box-shadow:inset 0 0 0 1px #bfd9f2;border-radius:3px}
 .note-cell.note-editing::after{content:none!important}
 .note-form{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
 .note-form input{border:1px solid #d5e0ec;border-radius:5px;padding:3px 5px;font-size:11px;line-height:1.2;
   font-family:inherit;outline:none;background:#fff;transition:border-color .15s,box-shadow .15s}
 .note-form input:focus{border-color:#4a90d9;box-shadow:0 0 0 2px rgba(74,144,217,.15)}
-.note-form .ni-reason{width:220px}
+.note-form .ni-reason{width:190px}
 .note-form button{border:0;border-radius:5px;padding:4px 7px;font-size:11px;line-height:1;cursor:pointer;
   background:#4a90d9;color:#fff;white-space:nowrap;transition:background .15s}
 .note-form button:hover:not(:disabled){background:#3d7ec4}
 .note-form button:disabled{background:#b9c9d9;cursor:not-allowed}
+.note-form .ni-del{background:#eef2f7;color:#7a8798}
+.note-form .ni-del:hover:not(:disabled){background:#fbe3e3;color:#c94a4a}
+/* 弹窗名单表内的备注列（与主表共用交互，宽度略收） */
+.mem-tbl .note-head,.mem-tbl .note-cell{min-width:110px;width:110px}
+.mem-tbl .note-cell.note-editing{min-width:280px;width:280px;max-width:280px}
 /* 轻量提示条，取代 alert */
 #notes-toast{position:fixed;left:50%;bottom:30px;transform:translateX(-50%) translateY(8px);
   background:rgba(34,54,74,.92);color:#fff;padding:7px 15px;border-radius:16px;font-size:12px;
@@ -2033,7 +2038,8 @@ async function loadNotes(force){
 }
 function latestReason(id){
   var arr=NOTES_CACHE[id]||[];
-  return arr.length ? String(arr[0].reason||'') : '';
+  if(!arr.length || arr[0].deleted) return '';  // 最新一条是删除标记则视为空
+  return String(arr[0].reason||'');
 }
 
 /* ============ 渲染：内容变了才写 DOM ============ */
@@ -2068,7 +2074,9 @@ function editNoteCell(td){
   td.classList.add('note-editing');
   td.innerHTML='<span class="note-form" data-id="'+escNote(id)+'" data-name="'+escNote(name)+'">'
     +'<input class="ni-reason" maxlength="300" placeholder="原因" value="'+escNote(latestReason(id))+'">'
-    +'<button class="ni-save" onclick="saveNoteCell(this)">写</button></span>';
+    +'<button class="ni-save" onclick="saveNoteCell(this)">写</button>'
+    +(latestReason(id)?'<button class="ni-del" onclick="deleteNoteCell(this)">删</button>':'')
+    +'</span>';
   var r=td.querySelector('.ni-reason');
   r.onkeydown=function(e){
     if(e.key==='Enter'){ e.preventDefault(); saveNoteCell(td.querySelector('.ni-save')); }
@@ -2109,6 +2117,72 @@ async function saveNoteCell(btn){
     noteToast('写入失败，请检查网络后点「写」重试');
   }
 }
+async function deleteNoteCell(btn){
+  var form=btn.closest('.note-form'), td=btn.closest('.note-cell');
+  if(!form||!td) return;
+  var id=form.getAttribute('data-id'), name=form.getAttribute('data-name');
+  btn.disabled=true;
+  var now=new Date();
+  // 追加删除标记对象，不物理删除（Bucket Policy 无 Delete 权限）
+  var obj={riderId:id,riderName:name,date:notesToday(),writer:'本机',reason:'',deleted:true,
+           ts:noteStamp(),epoch:now.getTime()};
+  var key='notes/'+notesToday()+'/'+id+'/'+now.getTime()+'_'+Math.random().toString(36).slice(2,8)+'.json';
+  var ok=await putNote(key,obj);
+  if(ok){
+    if(NM_EDITING===td){ td.classList.remove('note-editing'); NM_EDITING=null; }
+    td._nmReason=undefined;
+    await loadNotes(true);
+  }else{
+    btn.disabled=false;
+    noteToast('删除失败，请检查网络后重试');
+  }
+}
+/* ============ 弹窗名单表：动态追加备注列，按骑手ID映射 ============ */
+function decorateModalTable(rootId){
+  var root=document.getElementById(rootId);
+  if(!root) return;
+  root.querySelectorAll('table').forEach(function(tbl){
+    if(tbl.getAttribute('data-notes-decorated')==='1') return;
+    var head=tbl.querySelector('thead tr');
+    var body=tbl.querySelector('tbody');
+    if(!head||!body) return;
+    // 表头追加「备注」列
+    var th=document.createElement('th');
+    th.className='note-head';
+    th.textContent='备注';
+    head.appendChild(th);
+    // 每行按姓名单元格里的 data-id 映射备注格
+    [].forEach.call(body.rows,function(tr){
+      var link=tr.querySelector('.mem-link[data-id]');
+      var td=document.createElement('td');
+      td.className='note-cell';
+      td.setAttribute('data-val','0');
+      if(link){
+        td.setAttribute('data-id',link.getAttribute('data-id')||'');
+        td.setAttribute('data-name',link.getAttribute('data-name')||'');
+      }
+      td.setAttribute('onclick','editNoteCell(this)');
+      tr.appendChild(td);
+    });
+    tbl.setAttribute('data-notes-decorated','1');
+  });
+  paintNotes();
+}
+function decorateAllModals(){
+  decorateModalTable('dayKpiContent');
+  decorateModalTable('memContent');
+}
+// 弹窗内容由 JS 动态注入，监听两个容器的子树变化即追加备注列
+var NM_OBS=null;
+function watchModals(){
+  if(NM_OBS) return;
+  if(typeof MutationObserver==='undefined') return;
+  NM_OBS=new MutationObserver(function(){ decorateAllModals(); });
+  ['dayKpiContent','memContent'].forEach(function(id){
+    var el=document.getElementById(id);
+    if(el) NM_OBS.observe(el,{childList:true,subtree:true});
+  });
+}
 document.addEventListener('click',function(e){
   if(!NM_EDITING || NM_EDITING.contains(e.target)) return;
   var td=NM_EDITING, inp=td.querySelector('.ni-reason');
@@ -2122,6 +2196,8 @@ document.addEventListener('visibilitychange',function(){
 });
 document.addEventListener('DOMContentLoaded',function(){
   localStorage.removeItem('nm_writer');
+  watchModals();
+  decorateAllModals();
   loadNotes(true);
   setInterval(function(){loadNotes(false);}, NOTES_INTERVAL);
   setInterval(paintNotes,2000);
