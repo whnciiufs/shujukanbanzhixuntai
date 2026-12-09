@@ -344,20 +344,32 @@ footer { text-align:center; color:#98a6b3; font-size:12px; margin-top:30px; }
 @media (max-width:900px) { .grid2 { grid-template-columns:1fr; } .logic-modal-box { padding:18px 14px; } .logic-tbl { font-size:11px; } .kpis.five-kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(110px,1fr)); } .kpis.five-kpis .kpi { width:auto; } }
 
 <style id="notes-css">
+/* 备注列：常态紧凑静态空白，仅编辑中的单元格临时展开 */
 .note-head{min-width:120px;width:120px}
-.note-cell{cursor:text;min-width:120px;width:120px;max-width:140px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.note-cell .note-text{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
-  color:#22364a;font-size:11px;vertical-align:middle}
+.note-cell{cursor:text;min-width:120px;width:120px;max-width:140px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;position:relative}
+.note-cell .note-text{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;
+  white-space:nowrap;color:#22364a;font-size:11px;line-height:1.5;vertical-align:middle}
 .note-spacer{display:inline-block;width:110px;height:1px;vertical-align:middle}
-.note-cell.note-editing{min-width:260px;width:260px;max-width:260px;overflow:visible;white-space:nowrap}
+/* 空格 hover 才给极淡可编辑提示，静态仍是空白 */
+.note-cell.note-empty:hover::after{content:'+';color:#c6d3e0;font-size:13px;line-height:1;vertical-align:middle}
+.note-cell.note-editing{min-width:260px;width:260px;max-width:260px;overflow:visible;white-space:nowrap;
+  background:#f7fbff;box-shadow:inset 0 0 0 1px #bfd9f2;border-radius:3px}
+.note-cell.note-editing::after{content:none!important}
 .note-form{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
 .note-form input{border:1px solid #d5e0ec;border-radius:5px;padding:3px 5px;font-size:11px;line-height:1.2;
-  font-family:inherit;outline:none;background:#fff}
-.note-form input:focus{border-color:#4a90d9}
+  font-family:inherit;outline:none;background:#fff;transition:border-color .15s,box-shadow .15s}
+.note-form input:focus{border-color:#4a90d9;box-shadow:0 0 0 2px rgba(74,144,217,.15)}
 .note-form .ni-reason{width:220px}
 .note-form button{border:0;border-radius:5px;padding:4px 7px;font-size:11px;line-height:1;cursor:pointer;
-  background:#4a90d9;color:#fff;white-space:nowrap}
+  background:#4a90d9;color:#fff;white-space:nowrap;transition:background .15s}
+.note-form button:hover:not(:disabled){background:#3d7ec4}
 .note-form button:disabled{background:#b9c9d9;cursor:not-allowed}
+/* 轻量提示条，取代 alert */
+#notes-toast{position:fixed;left:50%;bottom:30px;transform:translateX(-50%) translateY(8px);
+  background:rgba(34,54,74,.92);color:#fff;padding:7px 15px;border-radius:16px;font-size:12px;
+  letter-spacing:.2px;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:99999}
+#notes-toast.notes-toast-show{opacity:1;transform:translateX(-50%) translateY(0)}
 </style>
 </style></head>
 <body class="view-current">
@@ -1919,56 +1931,131 @@ snapshotTables();
 </script>
 
 <script id="notes-js">
+/* ============ 配置 ============ */
 var NOTES_BASE = 'https://rider-notes-simao.oss-cn-hangzhou.aliyuncs.com/';
-var NOTES_CACHE = {};
+var NOTES_INTERVAL = 30000;        // 轮询间隔
+var NOTES_RETRY_MS = [500, 1500];  // 写入失败退避重试
+
+/* ============ 运行时状态 ============ */
+var NOTES_OBJ = {};     // key -> 备注对象
+var NOTES_OBJ_FP = {};  // key -> etag
+var NOTES_CACHE = {};   // riderId -> [对象]，按 epoch 倒序
+var NOTES_FP = '';      // 当天对象集合指纹（key|etag 拼接）
+var NOTES_DAY = '';     // 已加载日期，跨天自动清空
 var NM_EDITING = null;
+var NM_TOAST = null;
+
+/* ============ 工具 ============ */
 function notesToday(){
   var d=new Date();
   return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 }
-function notesPrefix(){ return 'notes/'+notesToday()+'/'; }
 function escNote(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){
   return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function noteStamp(){
+  var n=new Date();
+  return notesToday()+' '+[n.getHours(),n.getMinutes(),n.getSeconds()]
+    .map(function(x){return String(x).padStart(2,'0');}).join(':');
+}
+function noteToast(msg){
+  if(!NM_TOAST){
+    NM_TOAST=document.createElement('div');
+    NM_TOAST.id='notes-toast';
+    document.body.appendChild(NM_TOAST);
+  }
+  NM_TOAST.textContent=msg;
+  NM_TOAST.classList.add('notes-toast-show');
+  clearTimeout(NM_TOAST._timer);
+  NM_TOAST._timer=setTimeout(function(){NM_TOAST.classList.remove('notes-toast-show');},2600);
+}
 
-async function loadNotes(){
-  var url=NOTES_BASE+'?list-type=2&prefix='+encodeURIComponent(notesPrefix())+'&max-keys=1000';
+/* ============ 加载：指纹增量，稳态零 GET ============ */
+function parseNoteList(xml){
+  var doc=new DOMParser().parseFromString(xml,'application/xml');
+  var out=[], cs=doc.getElementsByTagName('Contents');
+  for(var i=0;i<cs.length;i++){
+    var kn=cs[i].getElementsByTagName('Key')[0];
+    if(!kn) continue;
+    var key=kn.textContent;
+    if(!/\.json$/i.test(key)) continue;
+    var en=cs[i].getElementsByTagName('ETag')[0];
+    out.push({key:key, etag:en?en.textContent:''});
+  }
+  return out;
+}
+function rebuildCache(items){
+  var alive={};
+  items.forEach(function(it){alive[it.key]=1;});
+  Object.keys(NOTES_OBJ).forEach(function(k){
+    if(!alive[k]){ delete NOTES_OBJ[k]; delete NOTES_OBJ_FP[k]; }
+  });
+  NOTES_CACHE={};
+  items.forEach(function(it){
+    var o=NOTES_OBJ[it.key];
+    if(o&&o.riderId) (NOTES_CACHE[o.riderId]=NOTES_CACHE[o.riderId]||[]).push(o);
+  });
+  Object.keys(NOTES_CACHE).forEach(function(id){
+    NOTES_CACHE[id].sort(function(a,b){return (b.epoch||0)-(a.epoch||0);});
+  });
+}
+async function loadNotes(force){
+  if(document.hidden && !force) return;   // 后台标签页不轮询，省流量
+  var day=notesToday();
+  if(day!==NOTES_DAY){
+    NOTES_DAY=day; NOTES_OBJ={}; NOTES_OBJ_FP={}; NOTES_CACHE={}; NOTES_FP='';
+  }
+  var listUrl=NOTES_BASE+'?list-type=2&prefix='+encodeURIComponent('notes/'+day+'/')+'&max-keys=1000';
   try{
-    var xml=await fetch(url).then(function(r){return r.text();});
-    var doc=new DOMParser().parseFromString(xml,'application/xml');
-    var keys=[].map.call(doc.getElementsByTagName('Key'),function(e){return e.textContent;})
-               .filter(function(k){return /\.json$/i.test(k);});
-    var objs=await Promise.all(keys.map(function(k){
-      return fetch(NOTES_BASE+k).then(function(r){return r.json();}).catch(function(){return null;});
-    }));
-    NOTES_CACHE={};
-    objs.forEach(function(o){
-      if(!o||!o.riderId) return;
-      (NOTES_CACHE[o.riderId]=NOTES_CACHE[o.riderId]||[]).push(o);
-    });
-    Object.keys(NOTES_CACHE).forEach(function(id){
-      NOTES_CACHE[id].sort(function(a,b){return (b.epoch||0)-(a.epoch||0);});
-    });
-  }catch(e){ NOTES_CACHE={}; }
+    var r=await fetch(listUrl,{cache:'no-store'});
+    if(!r.ok) throw new Error('list '+r.status);
+    var items=parseNoteList(await r.text());
+    items.sort(function(a,b){return a.key<b.key?-1:(a.key>b.key?1:0);});
+    var fp=items.map(function(it){return it.key+'|'+it.etag;}).join(';');
+    if(!force && fp===NOTES_FP){ paintNotes(); return; }  // 无变化：直接用缓存，零对象下载
+    var need=items.filter(function(it){return NOTES_OBJ_FP[it.key]!==it.etag;});
+    var allOk=true;
+    if(need.length){
+      var objs=await Promise.all(need.map(function(it){
+        return fetch(NOTES_BASE+it.key,{cache:'no-store'})
+          .then(function(x){return x.json();}).catch(function(){return null;});
+      }));
+      objs.forEach(function(o,i){
+        if(o&&o.riderId){ NOTES_OBJ[need[i].key]=o; NOTES_OBJ_FP[need[i].key]=need[i].etag; }
+        else allOk=false;
+      });
+    }
+    rebuildCache(items);
+    NOTES_FP=allOk?fp:'';  // 有失败则下轮重试，不把缺失状态固化
+  }catch(e){
+    NOTES_FP='';
+  }
   paintNotes();
 }
 function latestReason(id){
   var arr=NOTES_CACHE[id]||[];
   return arr.length ? String(arr[0].reason||'') : '';
 }
+
+/* ============ 渲染：内容变了才写 DOM ============ */
 function paintNotes(){
   document.querySelectorAll('.note-cell').forEach(function(td){
     if(td.classList.contains('note-editing')) return;
-    var id=td.getAttribute('data-id');
-    var reason=latestReason(id);
-    td.setAttribute('data-val', reason ? '1' : '0');
+    var reason=latestReason(td.getAttribute('data-id'));
+    if(td._nmReason===reason) return;
+    td._nmReason=reason;
+    td.setAttribute('data-val', reason?'1':'0');
+    td.classList.toggle('note-empty', !reason);
     td.innerHTML = reason
       ? '<span class="note-text" title="'+escNote(reason)+'">'+escNote(reason)+'</span>'
       : '<span class="note-spacer"></span>';
   });
 }
+
+/* ============ 编辑 ============ */
 function cancelNoteEdit(td){
   if(!td) return;
   td.classList.remove('note-editing');
+  td._nmReason=undefined;
   if(NM_EDITING===td) NM_EDITING=null;
   paintNotes();
 }
@@ -1979,9 +2066,8 @@ function editNoteCell(td){
   var name=td.getAttribute('data-name')||'';
   NM_EDITING=td;
   td.classList.add('note-editing');
-  var reason=latestReason(id);
   td.innerHTML='<span class="note-form" data-id="'+escNote(id)+'" data-name="'+escNote(name)+'">'
-    +'<input class="ni-reason" maxlength="300" placeholder="原因" value="'+escNote(reason)+'">'
+    +'<input class="ni-reason" maxlength="300" placeholder="原因" value="'+escNote(latestReason(id))+'">'
     +'<button class="ni-save" onclick="saveNoteCell(this)">写</button></span>';
   var r=td.querySelector('.ni-reason');
   r.onkeydown=function(e){
@@ -1990,36 +2076,54 @@ function editNoteCell(td){
   };
   r.focus(); r.select();
 }
+async function putNote(key, obj){
+  var body=JSON.stringify(obj);
+  for(var i=0;i<=NOTES_RETRY_MS.length;i++){
+    try{
+      var r=await fetch(NOTES_BASE+key,{method:'PUT',headers:{'Content-Type':'application/json'},body:body});
+      if(r.ok) return true;
+      if(r.status<500) return false;  // 4xx 重试无用
+    }catch(e){ /* 网络抖动，退避重试 */ }
+    if(i<NOTES_RETRY_MS.length) await new Promise(function(res){setTimeout(res,NOTES_RETRY_MS[i]);});
+  }
+  return false;
+}
 async function saveNoteCell(btn){
-  var form=btn.closest('.note-form');
-  var td=btn.closest('.note-cell');
+  var form=btn.closest('.note-form'), td=btn.closest('.note-cell');
   if(!form||!td) return;
-  var id=form.getAttribute('data-id');
-  var name=form.getAttribute('data-name');
-  var writer='本机';
+  var id=form.getAttribute('data-id'), name=form.getAttribute('data-name');
   var reason=form.querySelector('.ni-reason').value.trim();
   if(!reason){ cancelNoteEdit(td); return; }
   btn.disabled=true; btn.textContent='…';
   var now=new Date();
-  var ts=notesToday()+' '+String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0')+':'+String(now.getSeconds()).padStart(2,'0');
-  var obj={riderId:id,riderName:name,date:notesToday(),writer:writer,reason:reason,ts:ts,epoch:now.getTime()};
-  var key=notesPrefix()+id+'/'+now.getTime()+'_'+Math.random().toString(36).slice(2,8)+'.json';
-  try{
-    var r=await fetch(NOTES_BASE+key,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(obj)});
-    if(!r.ok) throw new Error('HTTP '+r.status);
-    await loadNotes();
-    td.classList.remove('note-editing');
-    NM_EDITING=null;
-    paintNotes();
-  }catch(e){
+  var obj={riderId:id,riderName:name,date:notesToday(),writer:'本机',reason:reason,
+           ts:noteStamp(),epoch:now.getTime()};
+  var key='notes/'+notesToday()+'/'+id+'/'+now.getTime()+'_'+Math.random().toString(36).slice(2,8)+'.json';
+  var ok=await putNote(key,obj);
+  if(ok){
+    if(NM_EDITING===td){ td.classList.remove('note-editing'); NM_EDITING=null; }
+    td._nmReason=undefined;
+    await loadNotes(true);  // 强制刷新，立刻显示刚写的内容
+  }else{
     btn.disabled=false; btn.textContent='写';
-    alert('写入失败：'+e.message+'\n请检查网络后重试');
+    noteToast('写入失败，请检查网络后点「写」重试');
   }
 }
+document.addEventListener('click',function(e){
+  if(!NM_EDITING || NM_EDITING.contains(e.target)) return;
+  var td=NM_EDITING, inp=td.querySelector('.ni-reason');
+  var val=inp?inp.value.trim():'';
+  var cur=latestReason(td.getAttribute('data-id'));
+  if(val && val!==cur) saveNoteCell(td.querySelector('.ni-save'));  // 点外部自动保存，不丢字
+  else cancelNoteEdit(td);
+});
+document.addEventListener('visibilitychange',function(){
+  if(!document.hidden) loadNotes(true);  // 切回前台立即同步
+});
 document.addEventListener('DOMContentLoaded',function(){
   localStorage.removeItem('nm_writer');
-  loadNotes();
-  setInterval(loadNotes,30000);
+  loadNotes(true);
+  setInterval(function(){loadNotes(false);}, NOTES_INTERVAL);
   setInterval(paintNotes,2000);
 });
 </script>
