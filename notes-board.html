@@ -4,25 +4,97 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>实时出勤看板</title>
-<style>html,body{margin:0;height:100%;font-family:-apple-system,'PingFang SC','Microsoft YaHei',sans-serif;background:#f4f8ff}
+<style>html,body{margin:0;height:100%;overflow:hidden;font-family:-apple-system,'PingFang SC','Microsoft YaHei',sans-serif;background:#f4f8ff}
+#nm-frame{position:fixed;inset:0;width:100%;height:100%;border:0;display:none;background:#f4f8ff}
 #nm-loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:#1f4f8f;font-size:14px}</style>
 </head>
 <body>
 <div id="nm-loading">正在加载最新看板…</div>
+<iframe id="nm-frame" title="实时出勤看板"></iframe>
 <script>
 (function(){
   var SRC='https://rider-notes-simao.oss-cn-hangzhou.aliyuncs.com/board/notes-board.html';
-  function load(tries){
-    fetch(SRC+'?t='+Date.now(),{cache:'no-store'})
-      .then(function(r){ if(!r.ok) throw new Error('HTTP '+r.status); return r.text(); })
-      .then(function(html){ document.open(); document.write(html); document.close(); })
-      .catch(function(){
-        if(tries<3){ setTimeout(function(){load(tries+1);},1200); return; }
-        var el=document.getElementById('nm-loading');
-        if(el) el.textContent='看板加载失败，请检查网络后刷新重试';
-      });
+  var VER_URL='https://rider-notes-simao.oss-cn-hangzhou.aliyuncs.com/board/notes-version.json';
+  var f=document.getElementById('nm-frame'), ld=document.getElementById('nm-loading');
+  var curVer='', loading=false, applying=false, timer=0, pending='';
+
+  function fetchHtml(){
+    return fetch(SRC+'?t='+Date.now(),{cache:'no-store'})
+      .then(function(r){ if(!r.ok) throw new Error('HTTP '+r.status); return r.text(); });
   }
+  function show(html){
+    f.srcdoc=html;
+    f.style.display='block';
+    if(ld) ld.style.display='none';
+  }
+  function load(tries){
+    if(loading) return;
+    loading=true;
+    fetchHtml().then(function(html){
+      loading=false;
+      show(html);
+    }).catch(function(){
+      loading=false;
+      if(tries<3){ setTimeout(function(){load(tries+1);},1200); return; }
+      if(ld) ld.textContent='看板加载失败，请检查网络后刷新重试';
+    });
+  }
+  f.addEventListener('load', function(){
+    try{ if(f.contentWindow && f.contentWindow.NM_VER) curVer=String(f.contentWindow.NM_VER); }catch(e){}
+  });
+
+  // 与原 rider 版一致：iframe 内正在编辑备注/看图片/开弹窗时先不刷新，等结束再换
+  function blocked(){
+    try{
+      var w=f.contentWindow, d=f.contentDocument;
+      if(!w||!d) return false;
+      if(w.NM_EDITING || w.NM_EDITOR) return true;
+      if(typeof w.NV_OPEN!=='undefined' && w.NV_OPEN) return true;
+      var ids=['dayKpiModal','membersModal','phoneModal','logicModal'];
+      for(var i=0;i<ids.length;i++){
+        var el=d.getElementById(ids[i]);
+        if(el && el.style.display && el.style.display!=='none') return true;
+      }
+    }catch(e){}
+    return false;
+  }
+  function checkVer(){
+    return fetch(VER_URL+'?t='+Date.now(),{cache:'no-store'})
+      .then(function(r){ return r.ok?r.json():null; })
+      .then(function(o){ return (o&&o.ver)?String(o.ver):''; })
+      .catch(function(){ return ''; });
+  }
+  function apply(ver){
+    if(!ver || ver===curVer || applying) return;
+    if(blocked()){ pending=ver; return; }   // 等编辑/弹窗结束再刷新
+    if(document.hidden){ pending=ver; return; }
+    applying=true;
+    try{ sessionStorage.setItem('nm_scroll_y', String((f.contentWindow&&f.contentWindow.scrollY)||0)); }catch(e){}
+    fetchHtml().then(function(html){
+      applying=false; pending='';
+      curVer=ver;
+      show(html);
+    }).catch(function(){ applying=false; });
+  }
+  function autoRefresh(){
+    if(applying || !curVer) return;
+    if(pending && !blocked()){ apply(pending); return; }   // 后台已探到新版：切回前台直接换，省一次版本请求
+    checkVer().then(function(ver){
+      if(!ver || ver===curVer) return;
+      if(document.hidden){ pending=ver; return; }          // 后台只记版本，不下载不重载
+      apply(ver);
+    });
+  }
+  function setTimer(ms){
+    if(timer){ clearInterval(timer); timer=0; }
+    timer=setInterval(autoRefresh, ms);
+  }
+  document.addEventListener('visibilitychange', function(){
+    setTimer(document.hidden?60000:5000);
+    if(!document.hidden) autoRefresh();   // 切回前台：立刻检查并原地换 iframe 内容
+  });
   load(0);
+  setTimer(document.hidden?60000:5000);
 })();
 </script>
 </body>
